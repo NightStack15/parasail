@@ -10,7 +10,8 @@ extern "C" {
 
 #define MAX(a,b) ((a)>(b)?(a):(b))
 
-#define NEG_INF_8 (INT8_MIN/(int8_t)2)
+/*#define NEG_INF_8 (INT8_MIN/(int8_t)2)*/
+#define NEG_INF_8 INT8_MIN
 
 extern int nw_wozniak_128_8(
         const char * const restrict _s1, const int s1Len,
