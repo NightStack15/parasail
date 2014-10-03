@@ -117,7 +117,7 @@ int FNAME(
     __m128i vNegLimit = _mm_set1_epi8(INT8_MIN);
     __m128i vPosLimit = _mm_set1_epi8(INT8_MAX);
     __m128i vNegInf = _mm_set1_epi8(NEG_INF_8);
-    __m128i vNegInf0 = _mm_srli_si128(vNegInf, 2); /* shift in a 0 */
+    __m128i vNegInf0 = _mm_srli_si128(vNegInf, 1); /* shift in a 0 */
     __m128i vOpen = _mm_set1_epi8(open);
     __m128i vGap  = _mm_set1_epi8(gap);
     __m128i vZero = _mm_set1_epi8(0);
