@@ -19,6 +19,9 @@
 #include "parasail_internal_sse.h"
 #include "blosum/blosum_map.h"
 
+#define NEG_INF_16 (INT16_MIN/(int16_t)(2))
+#define MAX(a,b) ((a)>(b)?(a):(b))
+
 #ifdef PARASAIL_TABLE
 static inline void arr_store_si128(
         int *array,
@@ -41,23 +44,15 @@ static inline void arr_store_si128(
 
 
 #ifdef PARASAIL_TABLE
-#define FNAME sw_stats_scan_128_16_table
+#define FNAME sw_stats_table_scan_sse2_128_16
 #else
-#define FNAME sw_stats_scan_128_16
+#define FNAME sw_stats_scan_sse2_128_16
 #endif
 
-int FNAME(
+parasail_result_t* FNAME(
         const char * const restrict s1, const int s1Len,
         const char * const restrict s2, const int s2Len,
-        const int open, const int gap,
-        const int8_t * const restrict matrix,
-        int * const restrict matches, int * const restrict length
-#ifdef PARASAIL_TABLE
-        , int * const restrict score_table
-        , int * const restrict match_table
-        , int * const restrict length_table
-#endif
-        )
+        const int open, const int gap, const int matrix[24][24])
 {
     int32_t i = 0;
     int32_t j = 0;
@@ -66,22 +61,24 @@ int FNAME(
     const int32_t segWidth = 8; /* number of values in vector unit */
     int32_t segNum = 0;
     int32_t segLen = (s1Len + segWidth - 1) / segWidth;
-    __m128i* pvP = (__m128i*)malloc(n * segLen * sizeof(__m128i));
-    __m128i* pvPm= (__m128i*)malloc(n * segLen * sizeof(__m128i));
-    __m128i* pvE = (__m128i*)calloc(segLen, sizeof(__m128i));
-    __m128i* pvHt = (__m128i*)calloc(segLen, sizeof(__m128i));
-    __m128i* pvFt = (__m128i*)calloc(segLen, sizeof(__m128i));
-    __m128i* pvMt = (__m128i*)calloc(segLen, sizeof(__m128i));
-    __m128i* pvLt = (__m128i*)calloc(segLen, sizeof(__m128i));
-    __m128i* pvEx = (__m128i*)calloc(segLen, sizeof(__m128i));
-    __m128i* pvH = (__m128i*)calloc(segLen, sizeof(__m128i));
-    __m128i* pvM = (__m128i*)calloc(segLen, sizeof(__m128i));
-    __m128i* pvL = (__m128i*)calloc(segLen, sizeof(__m128i));
+    __m128i* const restrict pvP  = parasail_memalign_m128i(16, n * segLen);
+    __m128i* const restrict pvPm = parasail_memalign_m128i(16, n * segLen);
+    __m128i* const restrict pvE  = parasail_memalign_m128i(16, segLen);
+    __m128i* const restrict pvHt = parasail_memalign_m128i(16, segLen);
+    __m128i* const restrict pvFt = parasail_memalign_m128i(16, segLen);
+    __m128i* const restrict pvMt = parasail_memalign_m128i(16, segLen);
+    __m128i* const restrict pvLt = parasail_memalign_m128i(16, segLen);
+    __m128i* const restrict pvEx = parasail_memalign_m128i(16, segLen);
+    __m128i* const restrict pvH  = parasail_memalign_m128i(16, segLen);
+    __m128i* const restrict pvM  = parasail_memalign_m128i(16, segLen);
+    __m128i* const restrict pvL  = parasail_memalign_m128i(16, segLen);
     __m128i vGapO = _mm_set1_epi16(open);
     __m128i vGapE = _mm_set1_epi16(gap);
     __m128i vZero = _mm_setzero_si128();
     __m128i vOne = _mm_set1_epi16(1);
     int16_t score = 0;
+    int16_t matches = 0;
+    int16_t length = 0;
     __m128i vMaxH = vZero;
     __m128i vMaxM = vZero;
     __m128i vMaxL = vZero;
@@ -95,35 +92,50 @@ int FNAME(
             2*segLen,
             1*segLen,
             0*segLen);
+#if PARASAIL_TABLE
+    parasail_result_t *result = parasail_result_new_table3(segLen*segWidth, s2Len);
+#else
+    parasail_result_t *result = parasail_result_new();
+#endif
+
+    parasail_memset_m128i(pvM, vZero, segLen);
+    parasail_memset_m128i(pvL, vZero, segLen);
 
     /* Generate query profile and match profile.
-     * Rearrange query sequence & calculate the weight of match/mismatch */
+     * Rearrange query sequence & calculate the weight of match/mismatch.
+     * Don't alias. */
     {
-        int16_t *t = (int16_t*)pvP;
-        int16_t *s = (int16_t*)pvPm;
+        int32_t index = 0;
         for (k=0; k<n; ++k) {
             for (i=0; i<segLen; ++i) {
                 int32_t j = i;
+                __m128i_16_t t;
+                __m128i_16_t s;
                 for (segNum=0; segNum<segWidth; ++segNum) {
-                    *t++ = matrix[k*n + MAP_BLOSUM_[(unsigned char)s1[j]]];
-                    *s++ = (k == MAP_BLOSUM_[(unsigned char)s1[j]]);
+                    t.v[segNum] = matrix[k][MAP_BLOSUM_[(unsigned char)s1[j]]];
+                    s.v[segNum] = (k == MAP_BLOSUM_[(unsigned char)s1[j]]);
                     j += segLen;
                 }
+                _mm_store_si128(&pvP[index], t.m);
+                _mm_store_si128(&pvPm[index], s.m);
+                ++index;
             }
         }
     }
 
     /* initialize H and E */
     {
-        int16_t *h = (int16_t*)pvH;
-        int16_t *e = (int16_t*)pvE;
+        int32_t index = 0;
         for (i=0; i<segLen; ++i) {
+            __m128i_16_t h;
+            __m128i_16_t e;
             for (segNum=0; segNum<segWidth; ++segNum) {
-                *h = 0;
-                *e = NEG_INF_16;
-                ++h;
-                ++e;
+                h.v[segNum] = 0;
+                e.v[segNum] = NEG_INF_16;
             }
+            _mm_store_si128(&pvH[index], h.m);
+            _mm_store_si128(&pvE[index], e.m);
+            ++index;
         }
     }
 
@@ -207,7 +219,7 @@ int FNAME(
             vHt = _mm_load_si128(pvHt+i);
         }
         {
-            __m128i_32_t tmp;
+            __m128i_16_t tmp;
             tmp.m = vFt;
             tmp.v[1] = MAX(tmp.v[0]-segLen*gap, tmp.v[1]);
             tmp.v[2] = MAX(tmp.v[1]-segLen*gap, tmp.v[2]);
@@ -258,7 +270,7 @@ int FNAME(
             _mm_store_si128(pvH+i, vH);
             _mm_store_si128(pvEx+i, vEx);
 #ifdef PARASAIL_TABLE
-            arr_store_si128(score_table, vH, i, segLen, j, s2Len);
+            arr_store_si128(result->score_table, vH, i, segLen, j, s2Len);
 #endif
         }
 #if PREFIX_SUM_CHECK
@@ -268,10 +280,7 @@ int FNAME(
         {
             vLp = _mm_sub_epi16(vLp, vOne);
             {
-                union {
-                    __m128i m;
-                    int16_t v[8];
-                } uMp, uLp, uC;
+                __m128i_16_t uMp, uLp, uC;
                 uC.m = vC;
                 uMp.m = vMp;
                 uMp.v[1] = uC.v[1] ? uMp.v[0] : uMp.v[1];
@@ -315,8 +324,8 @@ int FNAME(
             _mm_store_si128(pvM+i, vM);
             _mm_store_si128(pvL+i, vL);
 #ifdef PARASAIL_TABLE
-            arr_store_si128(match_table, vM, i, segLen, j, s2Len);
-            arr_store_si128(length_table, vL, i, segLen, j, s2Len);
+            arr_store_si128(result->matches_table, vM, i, segLen, j, s2Len);
+            arr_store_si128(result->length_table, vL, i, segLen, j, s2Len);
 #endif
             /* update max vector seen so far */
             {
@@ -338,8 +347,8 @@ int FNAME(
     for (j=0; j<segWidth; ++j) {
         int16_t value = (int16_t) _mm_extract_epi16(vMaxH, 7);
         if (value > score) {
-            *matches = (int16_t) _mm_extract_epi16(vMaxM, 7);
-            *length = (int16_t) _mm_extract_epi16(vMaxL, 7);
+            matches = (int16_t) _mm_extract_epi16(vMaxM, 7);
+            length = (int16_t) _mm_extract_epi16(vMaxL, 7);
             score = value;
         }
         vMaxH = _mm_slli_si128(vMaxH, 2);
@@ -347,17 +356,21 @@ int FNAME(
         vMaxL = _mm_slli_si128(vMaxL, 2);
     }
 
-    free(pvP);
-    free(pvPm);
-    free(pvE);
-    free(pvHt);
-    free(pvFt);
-    free(pvMt);
-    free(pvLt);
-    free(pvEx);
-    free(pvH);
-    free(pvM);
-    free(pvL);
+    result->score = score;
+    result->matches = matches;
+    result->length = length;
 
-    return score;
+    free(pvL);
+    free(pvM);
+    free(pvH);
+    free(pvEx);
+    free(pvLt);
+    free(pvMt);
+    free(pvFt);
+    free(pvHt);
+    free(pvE);
+    free(pvPm);
+    free(pvP);
+
+    return result;
 }
