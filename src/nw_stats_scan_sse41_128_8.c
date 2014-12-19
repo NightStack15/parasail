@@ -198,15 +198,8 @@ parasail_result_t* FNAME(
             vM = _mm_load_si128(pvM+i);
             vL = _mm_load_si128(pvL+i);
             vL = _mm_adds_epi8(vL, vOne);
-#if BLEND
             vMt = _mm_blendv_epi8(vMp, vM, vEx);
             vLt = _mm_blendv_epi8(vLp, vL, vEx);
-#else
-            vMt = _mm_and_si128(vEx, vM);
-            vMt = _mm_or_si128(vMt, _mm_andnot_si128(vEx, vMp));
-            vLt = _mm_and_si128(vEx, vL);
-            vLt = _mm_or_si128(vLt, _mm_andnot_si128(vEx, vLp));
-#endif
             /* store results */
             _mm_store_si128(pvHt+i, vHt);
             _mm_store_si128(pvEx+i, vEx);
@@ -277,15 +270,8 @@ parasail_result_t* FNAME(
             vEx = _mm_or_si128(
                     _mm_and_si128(vEx, _mm_cmpeq_epi8(vHt, vFt)),
                     _mm_cmplt_epi8(vHt, vFt));
-#if BLEND
             vM = _mm_blendv_epi8(vMt, vMp, vEx);
             vL = _mm_blendv_epi8(vLt, vLp, vEx);
-#else
-            vM = _mm_and_si128(vEx, vMp);
-            vM = _mm_or_si128(vM, _mm_andnot_si128(vEx, vMt));
-            vL = _mm_and_si128(vEx, vLp);
-            vL = _mm_or_si128(vL, _mm_andnot_si128(vEx, vLt));
-#endif
             vMp = vM;
             vLp = _mm_adds_epi8(vL, vOne);
             vC = _mm_and_si128(vC, vEx);
@@ -360,15 +346,8 @@ parasail_result_t* FNAME(
             vEx = _mm_load_si128(pvEx+i);
             vMt = _mm_load_si128(pvMt+i);
             vLt = _mm_load_si128(pvLt+i);
-#if BLEND
             vM = _mm_blendv_epi8(vMt, vMp, vEx);
             vL = _mm_blendv_epi8(vLt, vLp, vEx);
-#else
-            vM = _mm_and_si128(vEx, vMp);
-            vM = _mm_or_si128(vM, _mm_andnot_si128(vEx, vMt));
-            vL = _mm_and_si128(vEx, vLp);
-            vL = _mm_or_si128(vL, _mm_andnot_si128(vEx, vLt));
-#endif
             vMp = vM;
             vLp = _mm_adds_epi8(vL, vOne);
             /* store results */
