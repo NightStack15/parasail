@@ -22,14 +22,6 @@
 #define NEG_INF_32 (INT32_MIN/(int32_t)(2))
 #define MAX(a,b) ((a)>(b)?(a):(b))
 
-/* avx2 does not have _mm256_insert_epi32, emulate it */
-static inline __m256i _mm256_insert_epi32(__m256i a, int32_t i, int imm) {
-    __m256i_32_t tmp;
-    tmp.m = a;
-    tmp.v[imm] = i;
-    return tmp.m;
-}
-
 /* avx2 does not have _mm256_extract_epi32, emulate it */
 static inline int32_t _mm256_extract_epi32(__m256i a, int imm) {
     __m256i_32_t tmp;
@@ -37,34 +29,11 @@ static inline int32_t _mm256_extract_epi32(__m256i a, int imm) {
     return tmp.v[imm];
 }
 
-/* avx2 does not have _mm256_cmplt_epi32, emulate it */
-static inline __m256i _mm256_cmplt_epi32(__m256i a, __m256i b) {
-    __m256i tt = _mm256_cmpeq_epi32(a, a);
-    __m256i eq = _mm256_cmpeq_epi32(a, b);
-    __m256i gt = _mm256_cmpgt_epi32(a, b);
-    return _mm256_andnot_si256(
-            _mm256_or_si256(eq, gt),
-            tt);
-}
-
 /* avx2 _mm256_slli_si256 does not shift across 128-bit lanes, emulate it */
-static inline __m256i shift(__m256i a, __m256i idx) {
-#if 1
-    __m256i result = _mm256_permutevar8x32_epi32(a, idx);
-    return _mm256_insert_epi32(result, 0, 0);
-#else
-    __m256i_32_t tmp;
-    tmp.m = a;
-    tmp.v[7] = tmp.v[6];
-    tmp.v[6] = tmp.v[5];
-    tmp.v[5] = tmp.v[4];
-    tmp.v[4] = tmp.v[3];
-    tmp.v[3] = tmp.v[2];
-    tmp.v[2] = tmp.v[1];
-    tmp.v[1] = tmp.v[0];
-    tmp.v[0] = 0;
-    return tmp.m;
-#endif
+static inline __m256i shift(__m256i a) {
+    return _mm256_alignr_epi8(a,
+            _mm256_permute2x128_si256(a, a, _MM_SHUFFLE(0,0,3,0)),
+            12);
 }
 
 #ifdef PARASAIL_TABLE
@@ -114,8 +83,9 @@ parasail_result_t* FNAME(
     __m256i* const restrict pvH = parasail_memalign_m256i(32, segLen);
     __m256i vGapO = _mm256_set1_epi32(open);
     __m256i vGapE = _mm256_set1_epi32(gap);
-    __m256i idx = _mm256_set_epi32(6,5,4,3,2,1,0,7);
+    __m256i vNegInf = _mm256_set1_epi32(NEG_INF_32);
     int32_t score = 0;
+    __m256i vMaxH = vNegInf;
 #if PARASAIL_TABLE
     parasail_result_t *result = parasail_result_new_table1(segLen*segWidth, s2Len);
 #else
@@ -170,7 +140,7 @@ parasail_result_t* FNAME(
         /* calculate E */
         /* calculate Ht */
         vHp = _mm256_load_si256(pvH+(segLen-1));
-        vHp = shift(vHp, idx);
+        vHp = shift(vHp);
         pvW = pvP + MAP_BLOSUM_[(unsigned char)s2[j]]*segLen;
         for (i=0; i<segLen; ++i) {
             vH = _mm256_load_si256(pvH+i);
@@ -189,8 +159,8 @@ parasail_result_t* FNAME(
 
         /* calculate Ft */
         vHt = _mm256_load_si256(pvHt+(segLen-1));
-        vHt = shift(vHt, idx);
-        vFt = _mm256_set1_epi32(NEG_INF_32);
+        vHt = shift(vHt);
+        vFt = vNegInf;
         for (i=0; i<segLen; ++i) {
             vFt = _mm256_sub_epi32(vFt, vGapE);
             vFt = _mm256_max_epi32(vFt, vHt);
@@ -209,9 +179,9 @@ parasail_result_t* FNAME(
             vFt = tmp.m;
         }
         vHt = _mm256_load_si256(pvHt+(segLen-1));
-        vHt = shift(vHt, idx);
-        vFt = shift(vFt, idx);
-        vFt = _mm256_insert_epi32(vFt, NEG_INF_32, 0);
+        vHt = shift(vHt);
+        vFt = shift(vFt);
+        vFt = _mm256_blend_epi32(vNegInf, vFt, 0xFE);
         for (i=0; i<segLen; ++i) {
             vFt = _mm256_sub_epi32(vFt, vGapE);
             vFt = _mm256_max_epi32(vFt, vHt);
@@ -231,26 +201,29 @@ parasail_result_t* FNAME(
 #endif
         }
 
-        /* extract last value from column */
+        /* extract vector containing last value from column */
         {
-            int32_t value;
             vH = _mm256_load_si256(pvH + offset);
-            for (k=0; k<position; ++k) {
-                vH = shift(vH, idx);
-            }
-            value = (int32_t) _mm256_extract_epi32(vH, 7);
-            if (value > score) {
-                score = value;
-            }
+            vMaxH = _mm256_max_epi32(vH, vMaxH);
+        }
+    }
+
+    /* max last value from all columns */
+    {
+        int32_t value;
+        for (k=0; k<position; ++k) {
+            vMaxH = shift(vMaxH);
+        }
+        value = (int32_t) _mm256_extract_epi32(vMaxH, 7);
+        if (value > score) {
+            score = value;
         }
     }
 
     /* max of last column */
     {
-        __m256i vNegInf = _mm256_set1_epi32(NEG_INF_32);
         __m256i vOne = _mm256_set1_epi32(1);
-        __m256i vMaxH = vNegInf;
-        __m256i vQLimit = _mm256_set1_epi32(s1Len);
+        __m256i vQLimit = _mm256_set1_epi32(s1Len-1);
         __m256i vQIndex = _mm256_set_epi32(
                 7*segLen,
                 6*segLen,
@@ -260,12 +233,13 @@ parasail_result_t* FNAME(
                 2*segLen,
                 1*segLen,
                 0*segLen);
+        vMaxH = vNegInf;
 
         for (i=0; i<segLen; ++i) {
             __m256i vH = _mm256_load_si256(pvH + i);
-            __m256i cond_lmt = _mm256_cmplt_epi32(vQIndex, vQLimit);
+            __m256i cond_lmt = _mm256_cmpgt_epi32(vQIndex, vQLimit);
             __m256i cond_max = _mm256_cmpgt_epi32(vH, vMaxH);
-            __m256i cond_all = _mm256_and_si256(cond_max, cond_lmt);
+            __m256i cond_all = _mm256_andnot_si256(cond_lmt, cond_max);
             vMaxH = _mm256_blendv_epi8(vMaxH, vH, cond_all);
             vQIndex = _mm256_add_epi32(vQIndex, vOne);
         }
@@ -276,7 +250,7 @@ parasail_result_t* FNAME(
             if (value > score) {
                 score = value;
             }
-            vMaxH = shift(vMaxH, idx);
+            vMaxH = shift(vMaxH);
         }
     }
 
