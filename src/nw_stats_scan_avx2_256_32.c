@@ -293,7 +293,7 @@ parasail_result_t* FNAME(
         vFt = shift(vFt);
         vFt = _mm256_insert_epi32(vFt, NEG_INF_32, 0);
         for (i=0; i<segLen; ++i) {
-            vFt = _mm256_sub_epi32(vFt, vGapE),
+            vFt = _mm256_sub_epi32(vFt, vGapE);
             vFt = _mm256_max_epi32(vFt, vHt);
             vHt = _mm256_load_si256(pvHt+i);
             _mm256_store_si256(pvFt+i, vFt);
