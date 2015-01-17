@@ -21,7 +21,6 @@
 
 #define NEG_INF_32 (INT32_MIN/(int32_t)(2))
 #define MAX(a,b) ((a)>(b)?(a):(b))
-#define SERIAL_BOUNDARY 0
 
 static inline __m512i insert(__m512i a, int32_t b, int imm) {
     __m512i_32_t tmp;
@@ -83,7 +82,6 @@ parasail_result_t* FNAME(
     const int32_t segWidth = 16; /* number of values in vector unit */
     int32_t segNum = 0;
     const int32_t segLen = (s1Len + segWidth - 1) / segWidth;
-    const int32_t segLen2= (s2Len + segWidth) / segWidth;
     const int32_t offset = (s1Len - 1) % segLen;
     const int32_t position = (segWidth - 1) - (s1Len - 1) / segLen;
     __m512i* const restrict pvP  = parasail_memalign_m512i(64, n * segLen);
@@ -91,12 +89,7 @@ parasail_result_t* FNAME(
     __m512i* const restrict pvHt = parasail_memalign_m512i(64, segLen);
     __m512i* const restrict pvFt = parasail_memalign_m512i(64, segLen);
     __m512i* const restrict pvH  = parasail_memalign_m512i(64, segLen);
-#if SERIAL_BOUNDARY
     int32_t* const restrict boundary = parasail_memalign_int32_t(64, s2Len+1);
-#else
-    __m512i* const restrict pvB  = parasail_memalign_m512i(64, segLen2);
-#endif
-    __m512i vB;
     __m512i vGapO = _mm512_set1_epi32(open);
     __m512i vGapE = _mm512_set1_epi32(gap);
     __m512i vNegInf = _mm512_set1_epi32(NEG_INF_32);
@@ -152,38 +145,12 @@ parasail_result_t* FNAME(
     }
 
     /* initialize uppder boundary */
-#if SERIAL_BOUNDARY
     {
         boundary[0] = 0;
         for (i=1; i<=s2Len; ++i) {
             boundary[i] = -open-gap*(i-1);
         }
     }
-#else
-    {
-        i = 0;
-        j = 0;
-        {
-            __m512i_32_t b;
-            b.v[0] = 0;
-            for (segNum=1; segNum<segWidth; ++segNum) {
-                b.v[segNum] = -open-gap*j;
-                ++j;
-            }
-            _mm512_store_epi32(&pvB[i], b.m);
-        }
-        for (i=1; i<segLen2; ++i) {
-            __m512i_32_t b;
-            for (segNum=0; segNum<segWidth; ++segNum) {
-                b.v[segNum] = -open-gap*j;
-                ++j;
-            }
-            _mm512_store_epi32(&pvB[i], b.m);
-        }
-    }
-    /* load initial upper boundary */
-    vB = _mm512_load_epi32(pvB);
-#endif
 
     /* outer loop over database sequence */
     for (j=0; j<s2Len; ++j) {
@@ -198,13 +165,8 @@ parasail_result_t* FNAME(
         /* calculate E */
         /* calculate Ht */
         vHp = _mm512_load_epi32(pvH+(segLen-1));
-#if SERIAL_BOUNDARY
         vHp = _mm512_permutevar_epi32(permute_idx, vHp);
         vHp = insert(vHp, boundary[j], 0);
-#else
-        vHp = _mm512_mask_permutevar_epi32(
-                vB, permute_mask, permute_idx, vHp);
-#endif
         pvW = pvP + MAP_BLOSUM_[(unsigned char)s2[j]]*segLen;
         for (i=0; i<segLen; ++i) {
             vH = _mm512_load_epi32(pvH+i);
@@ -223,19 +185,8 @@ parasail_result_t* FNAME(
 
         /* calculate Ft */
         vHt = _mm512_load_epi32(pvHt+(segLen-1));
-#if SERIAL_BOUNDARY
         vHt = _mm512_permutevar_epi32(permute_idx, vHt);
         vHt = insert(vHt, boundary[j+1], 0);
-#else
-        if (j % segWidth == 15) {
-            vB = _mm512_load_epi32(pvB + ((j+1)/segWidth));
-        }
-        else {
-            vB = _mm512_permutevar_epi32(permute2_idx, vB);
-        }
-        vHt = _mm512_mask_permutevar_epi32(
-                vB, permute_mask, permute_idx, vHt);
-#endif
         vFt = vNegInf;
         for (i=0; i<segLen; ++i) {
             vFt = _mm512_sub_epi32(vFt, vGapE);
@@ -278,24 +229,13 @@ parasail_result_t* FNAME(
         }
 #endif
         vHt = _mm512_load_epi32(pvHt+(segLen-1));
-#if SERIAL_BOUNDARY
         vHt = _mm512_permutevar_epi32(permute_idx, vHt);
         vHt = insert(vHt, boundary[j+1], 0);
-#else
-        vHt = _mm512_mask_permutevar_epi32(
-                vB, permute_mask, permute_idx, vHt);
-#endif
-#if SERIAL_BOUNDARY
         vFt = _mm512_permutevar_epi32(permute_idx, vFt);
         vFt = insert(vFt, NEG_INF_32, 0);
-#else
-        vFt = _mm512_mask_permutevar_epi32(
-                vNegInf, permute_mask, permute_idx, vFt);
-#endif
         for (i=0; i<segLen; ++i) {
-            vFt = _mm512_max_epi32(
-                    _mm512_sub_epi32(vFt, vGapE),
-                    vHt);
+            vFt = _mm512_sub_epi32(vFt, vGapE);
+            vFt = _mm512_max_epi32(vFt, vHt);
             vHt = _mm512_load_epi32(pvHt+i);
             _mm512_store_epi32(pvFt+i, vFt);
         }
@@ -324,11 +264,7 @@ parasail_result_t* FNAME(
 
     result->score = score;
 
-#if SERIAL_BOUNDARY
     parasail_free(boundary);
-#else
-    parasail_free(pvB);
-#endif
     parasail_free(pvH);
     parasail_free(pvFt);
     parasail_free(pvHt);
