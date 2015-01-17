@@ -106,7 +106,6 @@ parasail_result_t* FNAME(
     int32_t matches = 0;
     int32_t length = 0;
     __m512i permute_idx = _mm512_set_16to16_pi(14,13,12,11,10,9,8,7,6,5,4,3,2,1,0,15);
-    __m512i permute2_idx = _mm512_set_16to16_pi(0,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1);
     __mmask16 permute_mask = _mm512_cmplt_epi32_mask(permute_idx, vSegLimit);
     __m512i segLenXgap_reset = _mm512_set_16to16_pi(
             NEG_INF_32, NEG_INF_32, NEG_INF_32, NEG_INF_32,
@@ -202,9 +201,11 @@ parasail_result_t* FNAME(
         vH = _mm512_permutevar_epi32(permute_idx, vH);
         vH = insert(vH, boundary[j], 0);
         vMp= _mm512_load_epi32(pvM+(segLen-1));
-        vMp= _mm512_permutevar_epi32(permute_idx, vMp);
+        vMp= _mm512_mask_permutevar_epi32(
+                vZero, permute_mask, permute_idx, vMp);
         vLp= _mm512_load_epi32(pvL+(segLen-1));
-        vLp= _mm512_permutevar_epi32(permute_idx, vLp);
+        vLp= _mm512_mask_permutevar_epi32(
+                vZero, permute_mask, permute_idx, vLp);
         vLp= _mm512_add_epi32(vLp, vOne);
         pvW = pvP + MAP_BLOSUM_[(unsigned char)s2[j]]*segLen;
         pvC = pvPm+ MAP_BLOSUM_[(unsigned char)s2[j]]*segLen;
@@ -365,8 +366,10 @@ parasail_result_t* FNAME(
             vLp = _mm512_add_epi32(vLp, vOne);
         }
         /* final pass for M,L */
-        vMp = _mm512_permutevar_epi32(permute_idx, vMp);
-        vLp = _mm512_permutevar_epi32(permute_idx, vLp);
+        vMp = _mm512_mask_permutevar_epi32(
+                vZero, permute_mask, permute_idx, vMp);
+        vLp = _mm512_mask_permutevar_epi32(
+                vZero, permute_mask, permute_idx, vLp);
         for (i=0; i<segLen; ++i) {
             /* statistics */
             vEx = _mm512_int2mask(pvEx[i]);
