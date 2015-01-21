@@ -20,7 +20,7 @@
 #include "parasail_internal_knc.h"
 #include "blosum/blosum_map.h"
 
-#define NEG_INF_8 (INT8_MIN)
+#define NEG_INF_32 (INT32_MIN/(int32_t)(2))
 
 static inline __m512i insert(__m512i a, int32_t b, int imm) {
     __m512i_32_t tmp;
@@ -55,52 +55,52 @@ static inline void arr_store_si512(
         int s2Len)
 {
     if (0 <= i+0 && i+0 < s1Len && 0 <= j-0 && j-0 < s2Len) {
-        array[(i+0)*s2Len + (j-0)] = (int8_t)extract(vWscore, 15);
+        array[(i+0)*s2Len + (j-0)] = (int32_t)extract(vWscore, 15);
     }
     if (0 <= i+1 && i+1 < s1Len && 0 <= j-1 && j-1 < s2Len) {
-        array[(i+1)*s2Len + (j-1)] = (int8_t)extract(vWscore, 14);
+        array[(i+1)*s2Len + (j-1)] = (int32_t)extract(vWscore, 14);
     }
     if (0 <= i+2 && i+2 < s1Len && 0 <= j-2 && j-2 < s2Len) {
-        array[(i+2)*s2Len + (j-2)] = (int8_t)extract(vWscore, 13);
+        array[(i+2)*s2Len + (j-2)] = (int32_t)extract(vWscore, 13);
     }
     if (0 <= i+3 && i+3 < s1Len && 0 <= j-3 && j-3 < s2Len) {
-        array[(i+3)*s2Len + (j-3)] = (int8_t)extract(vWscore, 12);
+        array[(i+3)*s2Len + (j-3)] = (int32_t)extract(vWscore, 12);
     }
     if (0 <= i+4 && i+4 < s1Len && 0 <= j-4 && j-4 < s2Len) {
-        array[(i+4)*s2Len + (j-4)] = (int8_t)extract(vWscore, 11);
+        array[(i+4)*s2Len + (j-4)] = (int32_t)extract(vWscore, 11);
     }
     if (0 <= i+5 && i+5 < s1Len && 0 <= j-5 && j-5 < s2Len) {
-        array[(i+5)*s2Len + (j-5)] = (int8_t)extract(vWscore, 10);
+        array[(i+5)*s2Len + (j-5)] = (int32_t)extract(vWscore, 10);
     }
     if (0 <= i+6 && i+6 < s1Len && 0 <= j-6 && j-6 < s2Len) {
-        array[(i+6)*s2Len + (j-6)] = (int8_t)extract(vWscore, 9);
+        array[(i+6)*s2Len + (j-6)] = (int32_t)extract(vWscore, 9);
     }
     if (0 <= i+7 && i+7 < s1Len && 0 <= j-7 && j-7 < s2Len) {
-        array[(i+7)*s2Len + (j-7)] = (int8_t)extract(vWscore, 8);
+        array[(i+7)*s2Len + (j-7)] = (int32_t)extract(vWscore, 8);
     }
     if (0 <= i+8 && i+8 < s1Len && 0 <= j-8 && j-8 < s2Len) {
-        array[(i+8)*s2Len + (j-8)] = (int8_t)extract(vWscore, 7);
+        array[(i+8)*s2Len + (j-8)] = (int32_t)extract(vWscore, 7);
     }
     if (0 <= i+9 && i+9 < s1Len && 0 <= j-9 && j-9 < s2Len) {
-        array[(i+9)*s2Len + (j-9)] = (int8_t)extract(vWscore, 6);
+        array[(i+9)*s2Len + (j-9)] = (int32_t)extract(vWscore, 6);
     }
     if (0 <= i+10 && i+10 < s1Len && 0 <= j-10 && j-10 < s2Len) {
-        array[(i+10)*s2Len + (j-10)] = (int8_t)extract(vWscore, 5);
+        array[(i+10)*s2Len + (j-10)] = (int32_t)extract(vWscore, 5);
     }
     if (0 <= i+11 && i+11 < s1Len && 0 <= j-11 && j-11 < s2Len) {
-        array[(i+11)*s2Len + (j-11)] = (int8_t)extract(vWscore, 4);
+        array[(i+11)*s2Len + (j-11)] = (int32_t)extract(vWscore, 4);
     }
     if (0 <= i+12 && i+12 < s1Len && 0 <= j-12 && j-12 < s2Len) {
-        array[(i+12)*s2Len + (j-12)] = (int8_t)extract(vWscore, 3);
+        array[(i+12)*s2Len + (j-12)] = (int32_t)extract(vWscore, 3);
     }
     if (0 <= i+13 && i+13 < s1Len && 0 <= j-13 && j-13 < s2Len) {
-        array[(i+13)*s2Len + (j-13)] = (int8_t)extract(vWscore, 2);
+        array[(i+13)*s2Len + (j-13)] = (int32_t)extract(vWscore, 2);
     }
     if (0 <= i+14 && i+14 < s1Len && 0 <= j-14 && j-14 < s2Len) {
-        array[(i+14)*s2Len + (j-14)] = (int8_t)extract(vWscore, 1);
+        array[(i+14)*s2Len + (j-14)] = (int32_t)extract(vWscore, 1);
     }
     if (0 <= i+15 && i+15 < s1Len && 0 <= j-15 && j-15 < s2Len) {
-        array[(i+15)*s2Len + (j-15)] = (int8_t)extract(vWscore, 0);
+        array[(i+15)*s2Len + (j-15)] = (int32_t)extract(vWscore, 0);
     }
 }
 #endif
@@ -133,14 +133,15 @@ parasail_result_t* FNAME(
 #endif
     int i = 0;
     int j = 0;
-    int score = NEG_INF_8;
-    __m512i vNegInf = _mm512_set1_epi32(NEG_INF_8);
+    int score = NEG_INF_32;
+    __m512i vNegInf = _mm512_set1_epi32(NEG_INF_32);
     __m512i vNegInf0 = insert(vNegInf, 0, 15);
     __m512i vOpen = _mm512_set1_epi32(open);
     __m512i vGap  = _mm512_set1_epi32(gap);
     __m512i vZero = _mm512_set1_epi32(0);
     __m512i vOne = _mm512_set1_epi32(1);
     __m512i vNegOne = _mm512_set1_epi32(-1);
+    __m512i vN = _mm512_set1_epi32(N);
     __m512i vI = _mm512_set_epi32(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15);
     __m512i vJreset = _mm512_set_epi32(0,-1,-2,-3,-4,-5,-6,-7,-8,-9,-10,-11,-12,-13,-14,-15);
     __m512i vMax = vNegInf;
@@ -174,17 +175,17 @@ parasail_result_t* FNAME(
     /* set initial values for stored row */
     for (j=0; j<s2Len; ++j) {
         tbl_pr[j] = 0;
-        del_pr[j] = NEG_INF_8;
+        del_pr[j] = NEG_INF_32;
     }
     /* pad front of stored row values */
     for (j=-PAD; j<0; ++j) {
-        tbl_pr[j] = NEG_INF_8;
-        del_pr[j] = NEG_INF_8;
+        tbl_pr[j] = NEG_INF_32;
+        del_pr[j] = NEG_INF_32;
     }
     /* pad back of stored row values */
     for (j=s2Len; j<s2Len+PAD; ++j) {
-        tbl_pr[j] = NEG_INF_8;
-        del_pr[j] = NEG_INF_8;
+        tbl_pr[j] = NEG_INF_32;
+        del_pr[j] = NEG_INF_32;
     }
 
     /* iterate over query sequence */
@@ -256,8 +257,8 @@ parasail_result_t* FNAME(
 #ifdef PARASAIL_TABLE
             arr_store_si512(result->score_table, vWscore, i, s1Len, j, s2Len);
 #endif
-            tbl_pr[j-15] = (int8_t)extract(vWscore,0);
-            del_pr[j-15] = (int8_t)extract(vDel,0);
+            tbl_pr[j-15] = (int32_t)extract(vWscore,0);
+            del_pr[j-15] = (int32_t)extract(vDel,0);
             /* as minor diagonal vector passes across table, extract
              * max values within the i,j bounds */
             {
@@ -271,12 +272,13 @@ parasail_result_t* FNAME(
             }
             vJ = _mm512_add_epi32(vJ, vOne);
         }
+        vI = _mm512_add_epi32(vI, vN);
     }
 
     /* max in vMax */
     for (i=0; i<N; ++i) {
-        int8_t value;
-        value = (int8_t) extract(vMax, 15);
+        int32_t value;
+        value = (int32_t) extract(vMax, 15);
         if (value > score) {
             score = value;
         }
