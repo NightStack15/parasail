@@ -43,16 +43,16 @@ static inline void arr_store_si512(
         int32_t d,
         int32_t dlen)
 {
-    array[(0*seglen+t)*dlen + d] = (int32_t)extract(vH, 0);
-    array[(1*seglen+t)*dlen + d] = (int32_t)extract(vH, 1);
-    array[(2*seglen+t)*dlen + d] = (int32_t)extract(vH, 2);
-    array[(3*seglen+t)*dlen + d] = (int32_t)extract(vH, 3);
-    array[(4*seglen+t)*dlen + d] = (int32_t)extract(vH, 4);
-    array[(5*seglen+t)*dlen + d] = (int32_t)extract(vH, 5);
-    array[(6*seglen+t)*dlen + d] = (int32_t)extract(vH, 6);
-    array[(7*seglen+t)*dlen + d] = (int32_t)extract(vH, 7);
-    array[(8*seglen+t)*dlen + d] = (int32_t)extract(vH, 8);
-    array[(9*seglen+t)*dlen + d] = (int32_t)extract(vH, 9);
+    array[( 0*seglen+t)*dlen + d] = (int32_t)extract(vH,  0);
+    array[( 1*seglen+t)*dlen + d] = (int32_t)extract(vH,  1);
+    array[( 2*seglen+t)*dlen + d] = (int32_t)extract(vH,  2);
+    array[( 3*seglen+t)*dlen + d] = (int32_t)extract(vH,  3);
+    array[( 4*seglen+t)*dlen + d] = (int32_t)extract(vH,  4);
+    array[( 5*seglen+t)*dlen + d] = (int32_t)extract(vH,  5);
+    array[( 6*seglen+t)*dlen + d] = (int32_t)extract(vH,  6);
+    array[( 7*seglen+t)*dlen + d] = (int32_t)extract(vH,  7);
+    array[( 8*seglen+t)*dlen + d] = (int32_t)extract(vH,  8);
+    array[( 9*seglen+t)*dlen + d] = (int32_t)extract(vH,  9);
     array[(10*seglen+t)*dlen + d] = (int32_t)extract(vH, 10);
     array[(11*seglen+t)*dlen + d] = (int32_t)extract(vH, 11);
     array[(12*seglen+t)*dlen + d] = (int32_t)extract(vH, 12);
@@ -157,19 +157,23 @@ parasail_result_t* FNAME(
     for (j=0; j<s2Len; ++j) {
         __m512i vQIndex = vQIndex_reset;
         __m512i vE;
+        __m512i vF;
+        __m512i vH;
+        const __m512i* vP = NULL;
+        __m512i* pv = NULL;
+
         /* Initialize F value to 0.  Any errors to vH values will be corrected
          * in the Lazy_F loop.  */
-        __m512i vF = vZero;
+        vF = vZero;
 
         /* load final segment of pvHStore and shift left by 2 bytes */
-        __m512i vH = _mm512_mask_permutevar_epi32(
-                vZero, permute_mask, permute_idx, pvHStore[segLen - 1]);
+        vH = _mm512_mask_permutevar_epi32(vZero, permute_mask, permute_idx, _mm512_load_epi32(&pvHStore[segLen - 1]));
 
         /* Correct part of the vProfile */
-        const __m512i* vP = vProfile + MAP_BLOSUM_[(unsigned char)s2[j]] * segLen;
+        vP = vProfile + MAP_BLOSUM_[(unsigned char)s2[j]] * segLen;
 
         /* Swap the 2 H buffers. */
-        __m512i* pv = pvHLoad;
+        pv = pvHLoad;
         pvHLoad = pvHStore;
         pvHStore = pv;
 

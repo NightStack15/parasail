@@ -43,16 +43,16 @@ static inline void arr_store_si512(
         int32_t d,
         int32_t dlen)
 {
-    array[(0*seglen+t)*dlen + d] = (int32_t)extract(vH, 0);
-    array[(1*seglen+t)*dlen + d] = (int32_t)extract(vH, 1);
-    array[(2*seglen+t)*dlen + d] = (int32_t)extract(vH, 2);
-    array[(3*seglen+t)*dlen + d] = (int32_t)extract(vH, 3);
-    array[(4*seglen+t)*dlen + d] = (int32_t)extract(vH, 4);
-    array[(5*seglen+t)*dlen + d] = (int32_t)extract(vH, 5);
-    array[(6*seglen+t)*dlen + d] = (int32_t)extract(vH, 6);
-    array[(7*seglen+t)*dlen + d] = (int32_t)extract(vH, 7);
-    array[(8*seglen+t)*dlen + d] = (int32_t)extract(vH, 8);
-    array[(9*seglen+t)*dlen + d] = (int32_t)extract(vH, 9);
+    array[( 0*seglen+t)*dlen + d] = (int32_t)extract(vH,  0);
+    array[( 1*seglen+t)*dlen + d] = (int32_t)extract(vH,  1);
+    array[( 2*seglen+t)*dlen + d] = (int32_t)extract(vH,  2);
+    array[( 3*seglen+t)*dlen + d] = (int32_t)extract(vH,  3);
+    array[( 4*seglen+t)*dlen + d] = (int32_t)extract(vH,  4);
+    array[( 5*seglen+t)*dlen + d] = (int32_t)extract(vH,  5);
+    array[( 6*seglen+t)*dlen + d] = (int32_t)extract(vH,  6);
+    array[( 7*seglen+t)*dlen + d] = (int32_t)extract(vH,  7);
+    array[( 8*seglen+t)*dlen + d] = (int32_t)extract(vH,  8);
+    array[( 9*seglen+t)*dlen + d] = (int32_t)extract(vH,  9);
     array[(10*seglen+t)*dlen + d] = (int32_t)extract(vH, 10);
     array[(11*seglen+t)*dlen + d] = (int32_t)extract(vH, 11);
     array[(12*seglen+t)*dlen + d] = (int32_t)extract(vH, 12);
@@ -94,6 +94,7 @@ parasail_result_t* FNAME(
     __m512i vGapE = _mm512_set1_epi32(gap);
     __m512i vZero = _mm512_set1_epi32(0);
     __m512i vNegInf = _mm512_set1_epi32(NEG_INF_32);
+    __m512i vMaxH = vNegInf;
 #ifdef PARASAIL_TABLE
     parasail_result_t *result = parasail_result_new_table1(segLen*segWidth, s2Len);
 #else
@@ -137,19 +138,24 @@ parasail_result_t* FNAME(
     /* outer loop over database sequence */
     for (j=0; j<s2Len; ++j) {
         __m512i vE;
+        __m512i vF;
+        __m512i vH;
+        const __m512i* vP = NULL;
+        __m512i* pv = NULL;
+
         /* Initialize F value to -inf.  Any errors to vH values will be
          * corrected in the Lazy_F loop.  */
-        __m512i vF = vNegInf;
+        vF = vNegInf;
 
         /* load final segment of pvHStore and shift left by 2 bytes */
-        __m512i vH = _mm512_mask_permutevar_epi32(
+        vH = _mm512_mask_permutevar_epi32(
                 vZero, permute_mask, permute_idx, pvHStore[segLen - 1]);
 
         /* Correct part of the vProfile */
-        const __m512i* vP = vProfile + MAP_BLOSUM_[(unsigned char)s2[j]] * segLen;
+        vP = vProfile + MAP_BLOSUM_[(unsigned char)s2[j]] * segLen;
 
         /* Swap the 2 H buffers. */
-        __m512i* pv = pvHLoad;
+        pv = pvHLoad;
         pvHLoad = pvHStore;
         pvHStore = pv;
 
@@ -201,23 +207,26 @@ parasail_result_t* FNAME(
         }
 end:
         {
-            /* extract last value from the column */
-            int32_t tmp;
+            /* extract vector containing last value from the column */
             vH = _mm512_load_epi32(pvHStore + offset);
-            for (k=0; k<position; ++k) {
-                vH = _mm512_permutevar_epi32(permute_idx, vH);
-            }
-            /* max of last value in each column */
-            tmp = (int32_t) extract (vH, 15);
-            if (tmp > score) {
-                score = tmp;
-            }
+            vMaxH = _mm512_max_epi32(vH, vMaxH);
+        }
+    }
+
+    /* max last value from all columns */
+    {
+        int32_t tmp;
+        for (k=0; k<position; ++k) {
+            vMaxH = _mm512_permutevar_epi32(permute_idx, vMaxH);
+        }
+        tmp = (int32_t) extract (vMaxH, 15);
+        if (tmp > score) {
+            score = tmp;
         }
     }
 
     /* max of last column */
     {
-        __m512i vMaxLastColH = vNegInf;
         __m512i vQIndex = _mm512_set_16to16_pi(
                 15*segLen,
                 14*segLen,
@@ -237,23 +246,24 @@ end:
                 0*segLen);
         __m512i vQLimit = _mm512_set1_epi32(s1Len);
         __m512i vOne = _mm512_set1_epi32(1);
+        vMaxH = vNegInf;
 
         for (i=0; i<segLen; ++i) {
             __m512i vH = _mm512_load_epi32(pvHStore + i);
             __mmask16 cond_lmt = _mm512_cmplt_epi32_mask(vQIndex, vQLimit);
-            __mmask16 cond_max = _mm512_cmpgt_epi32_mask(vH, vMaxLastColH);
+            __mmask16 cond_max = _mm512_cmpgt_epi32_mask(vH, vMaxH);
             __mmask16 cond_all = _mm512_kand(cond_max, cond_lmt);
-            vMaxLastColH = _mm512_mask_blend_epi32(cond_all, vMaxLastColH, vH);
+            vMaxH = _mm512_mask_blend_epi32(cond_all, vMaxH, vH);
             vQIndex = _mm512_add_epi32(vQIndex, vOne);
         }
 
         /* max in vec */
         for (j=0; j<segWidth; ++j) {
-            int32_t value = (int32_t) extract(vMaxLastColH, 15);
+            int32_t value = (int32_t) extract(vMaxH, 15);
             if (value > score) {
                 score = value;
             }
-            vMaxLastColH = _mm512_permutevar_epi32(permute_idx, vMaxLastColH);
+            vMaxH = _mm512_permutevar_epi32(permute_idx, vMaxH);
         }
     }
 
