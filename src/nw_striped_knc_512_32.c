@@ -43,16 +43,16 @@ static inline void arr_store_si512(
         int32_t d,
         int32_t dlen)
 {
-    array[(0*seglen+t)*dlen + d] = (int32_t)extract(vH, 0);
-    array[(1*seglen+t)*dlen + d] = (int32_t)extract(vH, 1);
-    array[(2*seglen+t)*dlen + d] = (int32_t)extract(vH, 2);
-    array[(3*seglen+t)*dlen + d] = (int32_t)extract(vH, 3);
-    array[(4*seglen+t)*dlen + d] = (int32_t)extract(vH, 4);
-    array[(5*seglen+t)*dlen + d] = (int32_t)extract(vH, 5);
-    array[(6*seglen+t)*dlen + d] = (int32_t)extract(vH, 6);
-    array[(7*seglen+t)*dlen + d] = (int32_t)extract(vH, 7);
-    array[(8*seglen+t)*dlen + d] = (int32_t)extract(vH, 8);
-    array[(9*seglen+t)*dlen + d] = (int32_t)extract(vH, 9);
+    array[( 0*seglen+t)*dlen + d] = (int32_t)extract(vH,  0);
+    array[( 1*seglen+t)*dlen + d] = (int32_t)extract(vH,  1);
+    array[( 2*seglen+t)*dlen + d] = (int32_t)extract(vH,  2);
+    array[( 3*seglen+t)*dlen + d] = (int32_t)extract(vH,  3);
+    array[( 4*seglen+t)*dlen + d] = (int32_t)extract(vH,  4);
+    array[( 5*seglen+t)*dlen + d] = (int32_t)extract(vH,  5);
+    array[( 6*seglen+t)*dlen + d] = (int32_t)extract(vH,  6);
+    array[( 7*seglen+t)*dlen + d] = (int32_t)extract(vH,  7);
+    array[( 8*seglen+t)*dlen + d] = (int32_t)extract(vH,  8);
+    array[( 9*seglen+t)*dlen + d] = (int32_t)extract(vH,  9);
     array[(10*seglen+t)*dlen + d] = (int32_t)extract(vH, 10);
     array[(11*seglen+t)*dlen + d] = (int32_t)extract(vH, 11);
     array[(12*seglen+t)*dlen + d] = (int32_t)extract(vH, 12);
@@ -87,7 +87,7 @@ parasail_result_t* FNAME(
     __m512i* restrict pvHLoad =  parasail_memalign_m512i(64, segLen);
     __m512i* const restrict pvE = parasail_memalign_m512i(64, segLen);
     int32_t* const restrict boundary = parasail_memalign_int32_t(64, s2Len+1);
-    int score;
+    int32_t score;
     __m512i permute_idx = _mm512_set_16to16_pi(14,13,12,11,10,9,8,7,6,5,4,3,2,1,0,15);
     __m512i vGapO = _mm512_set1_epi32(open);
     __m512i vGapE = _mm512_set1_epi32(gap);
