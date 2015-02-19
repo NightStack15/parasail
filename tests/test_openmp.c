@@ -10,7 +10,9 @@
 #include <errno.h>
 #include <unistd.h>
 
+#if defined(_OPENMP)
 #include <omp.h>
+#endif
 
 #include "kseq.h"
 KSEQ_INIT(int, read)
