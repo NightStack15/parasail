@@ -62,7 +62,7 @@ parasail_result_t* FNAME(
     %(VTYPE)s vGapO = %(VSET1)s(open);
     %(VTYPE)s vGapE = %(VSET1)s(gap);
     %(VTYPE)s vNegInf = %(VSET1)s(NEG_INF);
-    int score = NEG_INF;
+    %(INT)s score = NEG_INF;
     %(VTYPE)s vMaxH = vNegInf;
     %(SATURATION_CHECK_INIT)s
 #ifdef PARASAIL_TABLE
