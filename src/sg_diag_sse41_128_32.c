@@ -19,24 +19,17 @@
 #include "parasail_internal_sse.h"
 #include "blosum/blosum_map.h"
 
-#define NEG_INF_32 (INT32_MIN/(int32_t)(2))
+#define NEG_INF (INT32_MIN/(int32_t)(2))
 
-/* shift given vector v, insert val, return shifted val */
-static inline __m128i vshift32(const __m128i v, const int val)
-{
-    __m128i ret = _mm_srli_si128(v, 4);
-    ret = _mm_insert_epi32(ret, val, 3);
-    return ret;
-}
 
 #ifdef PARASAIL_TABLE
 static inline void arr_store_si128(
         int *array,
         __m128i vWscore,
-        int i,
-        int s1Len,
-        int j,
-        int s2Len)
+        int32_t i,
+        int32_t s1Len,
+        int32_t j,
+        int32_t s2Len)
 {
     if (0 <= i+0 && i+0 < s1Len && 0 <= j-0 && j-0 < s2Len) {
         array[(i+0)*s2Len + (j-0)] = (int32_t)_mm_extract_epi32(vWscore, 3);
@@ -65,25 +58,25 @@ parasail_result_t* FNAME(
         const char * const restrict _s2, const int s2Len,
         const int open, const int gap, const int matrix[24][24])
 {
-    const int N = 4; /* number of values in vector */
-    const int PAD = N-1; /* N 32-byte values in vector, so N - 1 */
-    const int PAD2 = PAD*2;
-    int * const restrict s1 = parasail_memalign_int(16, s1Len+PAD);
-    int * const restrict s2B= parasail_memalign_int(16, s2Len+PAD2);
-    int * const restrict _tbl_pr = parasail_memalign_int(16, s2Len+PAD2);
-    int * const restrict _del_pr = parasail_memalign_int(16, s2Len+PAD2);
-    int * const restrict s2 = s2B+PAD; /* will allow later for negative indices */
-    int * const restrict tbl_pr = _tbl_pr+PAD;
-    int * const restrict del_pr = _del_pr+PAD;
+    const int32_t N = 4; /* number of values in vector */
+    const int32_t PAD = N-1;
+    const int32_t PAD2 = PAD*2;
+    int32_t * const restrict s1 = parasail_memalign_int32_t(16, s1Len+PAD);
+    int32_t * const restrict s2B= parasail_memalign_int32_t(16, s2Len+PAD2);
+    int32_t * const restrict _tbl_pr = parasail_memalign_int32_t(16, s2Len+PAD2);
+    int32_t * const restrict _del_pr = parasail_memalign_int32_t(16, s2Len+PAD2);
+    int32_t * const restrict s2 = s2B+PAD; /* will allow later for negative indices */
+    int32_t * const restrict tbl_pr = _tbl_pr+PAD;
+    int32_t * const restrict del_pr = _del_pr+PAD;
 #ifdef PARASAIL_TABLE
     parasail_result_t *result = parasail_result_new_table1(s1Len, s2Len);
 #else
     parasail_result_t *result = parasail_result_new();
 #endif
-    int i = 0;
-    int j = 0;
-    int score = NEG_INF_32;
-    __m128i vNegInf = _mm_set1_epi32(NEG_INF_32);
+    int32_t i = 0;
+    int32_t j = 0;
+    int32_t score = NEG_INF;
+    __m128i vNegInf = _mm_set1_epi32(NEG_INF);
     __m128i vNegInf0 = _mm_srli_si128(vNegInf, 4); /* shift in a 0 */
     __m128i vOpen = _mm_set1_epi32(open);
     __m128i vGap  = _mm_set1_epi32(gap);
@@ -97,6 +90,7 @@ parasail_result_t* FNAME(
     __m128i vILimit1 = _mm_sub_epi32(vILimit, vOne);
     __m128i vJLimit = _mm_set1_epi32(s2Len);
     __m128i vJLimit1 = _mm_sub_epi32(vJLimit, vOne);
+    
 
     /* convert _s1 from char to int in range 0-23 */
     for (i=0; i<s1Len; ++i) {
@@ -123,17 +117,17 @@ parasail_result_t* FNAME(
     /* set initial values for stored row */
     for (j=0; j<s2Len; ++j) {
         tbl_pr[j] = 0;
-        del_pr[j] = NEG_INF_32;
+        del_pr[j] = NEG_INF;
     }
     /* pad front of stored row values */
     for (j=-PAD; j<0; ++j) {
-        tbl_pr[j] = NEG_INF_32;
-        del_pr[j] = NEG_INF_32;
+        tbl_pr[j] = NEG_INF;
+        del_pr[j] = NEG_INF;
     }
     /* pad back of stored row values */
     for (j=s2Len; j<s2Len+PAD; ++j) {
-        tbl_pr[j] = NEG_INF_32;
-        del_pr[j] = NEG_INF_32;
+        tbl_pr[j] = NEG_INF;
+        del_pr[j] = NEG_INF;
     }
 
     /* iterate over query sequence */
@@ -153,8 +147,10 @@ parasail_result_t* FNAME(
         for (j=0; j<s2Len+PAD; ++j) {
             __m128i vMat;
             __m128i vNWscore = vNscore;
-            vNscore = vshift32(vWscore, tbl_pr[j]);
-            vDel = vshift32(vDel, del_pr[j]);
+            vNscore = _mm_srli_si128(vWscore, 4);
+            vNscore = _mm_insert_epi32(vNscore, tbl_pr[j], 3);
+            vDel = _mm_srli_si128(vDel, 4);
+            vDel = _mm_insert_epi32(vDel, del_pr[j], 3);
             vDel = _mm_max_epi32(
                     _mm_sub_epi32(vNscore, vOpen),
                     _mm_sub_epi32(vDel, vGap));
@@ -178,6 +174,7 @@ parasail_result_t* FNAME(
                 vDel = _mm_blendv_epi8(vDel, vNegInf, cond);
                 vIns = _mm_blendv_epi8(vIns, vNegInf, cond);
             }
+            
 #ifdef PARASAIL_TABLE
             arr_store_si128(result->score_table, vWscore, i, s1Len, j, s2Len);
 #endif
@@ -212,6 +209,8 @@ parasail_result_t* FNAME(
         vMaxScore = _mm_slli_si128(vMaxScore, 4);
     }
 
+    
+
     result->score = score;
 
     parasail_free(_del_pr);
@@ -221,4 +220,5 @@ parasail_result_t* FNAME(
 
     return result;
 }
+
 

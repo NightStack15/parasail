@@ -18,63 +18,23 @@
 #include "parasail_internal_avx.h"
 #include "blosum/blosum_map.h"
 
-#define NEG_INF_32 (INT32_MIN/(int32_t)(2))
+#define NEG_INF (INT32_MIN/(int32_t)(2))
 
-/* avx2 does not have _mm256_cmplt_epi32, emulate it */
-static inline __m256i _mm256_cmplt_epi32(__m256i a, __m256i b) {
-    return _mm256_cmpgt_epi32(b,a);
-}
+#define _mm256_cmplt_epi32_rpl(a,b) _mm256_cmpgt_epi32(b,a)
 
-#if HAVE_AVX2_MM256_INSERT_EPI32
-#else
-static inline __m256i _mm256_insert_epi32(__m256i a, int32_t b, int imm) {
-    __m256i_32_t tmp;
-    tmp.m = a;
-    tmp.v[imm] = b;
-    return tmp.m;
-}
-#endif
+#define _mm256_srli_si256_rpl(a,imm) _mm256_or_si256(_mm256_slli_si256(_mm256_permute2x128_si256(a, a, _MM_SHUFFLE(3,0,0,1)), 16-imm), _mm256_srli_si256(a, imm))
 
-#if HAVE_AVX2_MM256_EXTRACT_EPI32
-#else
-static inline int32_t _mm256_extract_epi32(__m256i a, int imm) {
-    __m256i_32_t tmp;
-    tmp.m = a;
-    return tmp.v[imm];
-}
-#endif
+#define _mm256_slli_si256_rpl(a,imm) _mm256_alignr_epi8(a, _mm256_permute2x128_si256(a, a, _MM_SHUFFLE(0,0,3,0)), 16-imm)
 
-/* avx2 _mm256_srli_si256 does not shift across 128-bit lanes, emulate it */
-static inline __m256i rshift32(__m256i a) {
-    return _mm256_or_si256(
-            _mm256_slli_si256(
-                _mm256_permute2x128_si256(a, a, _MM_SHUFFLE(3,0,0,1)),
-                12),
-            _mm256_srli_si256(a, 4));
-}
-
-static inline __m256i lshift32(__m256i a) {
-    return _mm256_alignr_epi8(a,
-            _mm256_permute2x128_si256(a, a, _MM_SHUFFLE(0,0,3,0)),
-            12);
-}
-
-/* shift given vector v, insert val, return shifted val */
-static inline __m256i vshift32(const __m256i v, const int val)
-{
-    __m256i ret = rshift32(v);
-    ret = _mm256_insert_epi32(ret, val, 7);
-    return ret;
-}
 
 #ifdef PARASAIL_TABLE
-static inline void arr_store_si256(
+static inline void arr_store_si128(
         int *array,
         __m256i vWscore,
-        int i,
-        int s1Len,
-        int j,
-        int s2Len)
+        int32_t i,
+        int32_t s1Len,
+        int32_t j,
+        int32_t s2Len)
 {
     if (0 <= i+0 && i+0 < s1Len && 0 <= j-0 && j-0 < s2Len) {
         array[(i+0)*s2Len + (j-0)] = (int32_t)_mm256_extract_epi32(vWscore, 7);
@@ -115,26 +75,26 @@ parasail_result_t* FNAME(
         const char * const restrict _s2, const int s2Len,
         const int open, const int gap, const int matrix[24][24])
 {
-    const int N = 8; /* number of values in vector */
-    const int PAD = N-1; /* N 32-byte values in vector, so N - 1 */
-    const int PAD2 = PAD*2;
-    int * const restrict s1 = parasail_memalign_int(32, s1Len+PAD);
-    int * const restrict s2B= parasail_memalign_int(32, s2Len+PAD2);
-    int * const restrict _tbl_pr = parasail_memalign_int(32, s2Len+PAD2);
-    int * const restrict _del_pr = parasail_memalign_int(32, s2Len+PAD2);
-    int * const restrict s2 = s2B+PAD; /* will allow later for negative indices */
-    int * const restrict tbl_pr = _tbl_pr+PAD;
-    int * const restrict del_pr = _del_pr+PAD;
+    const int32_t N = 8; /* number of values in vector */
+    const int32_t PAD = N-1;
+    const int32_t PAD2 = PAD*2;
+    int32_t * const restrict s1 = parasail_memalign_int32_t(32, s1Len+PAD);
+    int32_t * const restrict s2B= parasail_memalign_int32_t(32, s2Len+PAD2);
+    int32_t * const restrict _tbl_pr = parasail_memalign_int32_t(32, s2Len+PAD2);
+    int32_t * const restrict _del_pr = parasail_memalign_int32_t(32, s2Len+PAD2);
+    int32_t * const restrict s2 = s2B+PAD; /* will allow later for negative indices */
+    int32_t * const restrict tbl_pr = _tbl_pr+PAD;
+    int32_t * const restrict del_pr = _del_pr+PAD;
 #ifdef PARASAIL_TABLE
     parasail_result_t *result = parasail_result_new_table1(s1Len, s2Len);
 #else
     parasail_result_t *result = parasail_result_new();
 #endif
-    int i = 0;
-    int j = 0;
-    int score = NEG_INF_32;
-    __m256i vNegInf = _mm256_set1_epi32(NEG_INF_32);
-    __m256i vNegInf0 = rshift32(vNegInf); /* shift in a 0 */
+    int32_t i = 0;
+    int32_t j = 0;
+    int32_t score = NEG_INF;
+    __m256i vNegInf = _mm256_set1_epi32(NEG_INF);
+    __m256i vNegInf0 = _mm256_srli_si256_rpl(vNegInf, 4); /* shift in a 0 */
     __m256i vOpen = _mm256_set1_epi32(open);
     __m256i vGap  = _mm256_set1_epi32(gap);
     __m256i vOne = _mm256_set1_epi32(1);
@@ -147,6 +107,7 @@ parasail_result_t* FNAME(
     __m256i vILimit1 = _mm256_sub_epi32(vILimit, vOne);
     __m256i vJLimit = _mm256_set1_epi32(s2Len);
     __m256i vJLimit1 = _mm256_sub_epi32(vJLimit, vOne);
+    
 
     /* convert _s1 from char to int in range 0-23 */
     for (i=0; i<s1Len; ++i) {
@@ -173,17 +134,17 @@ parasail_result_t* FNAME(
     /* set initial values for stored row */
     for (j=0; j<s2Len; ++j) {
         tbl_pr[j] = 0;
-        del_pr[j] = NEG_INF_32;
+        del_pr[j] = NEG_INF;
     }
     /* pad front of stored row values */
     for (j=-PAD; j<0; ++j) {
-        tbl_pr[j] = NEG_INF_32;
-        del_pr[j] = NEG_INF_32;
+        tbl_pr[j] = NEG_INF;
+        del_pr[j] = NEG_INF;
     }
     /* pad back of stored row values */
     for (j=s2Len; j<s2Len+PAD; ++j) {
-        tbl_pr[j] = NEG_INF_32;
-        del_pr[j] = NEG_INF_32;
+        tbl_pr[j] = NEG_INF;
+        del_pr[j] = NEG_INF;
     }
 
     /* iterate over query sequence */
@@ -201,14 +162,16 @@ parasail_result_t* FNAME(
         const int * const restrict matrow5 = matrix[s1[i+5]];
         const int * const restrict matrow6 = matrix[s1[i+6]];
         const int * const restrict matrow7 = matrix[s1[i+7]];
-        __m256i vIltLimit = _mm256_cmplt_epi32(vI, vILimit);
+        __m256i vIltLimit = _mm256_cmplt_epi32_rpl(vI, vILimit);
         __m256i vIeqLimit1 = _mm256_cmpeq_epi32(vI, vILimit1);
         /* iterate over database sequence */
         for (j=0; j<s2Len+PAD; ++j) {
             __m256i vMat;
             __m256i vNWscore = vNscore;
-            vNscore = vshift32(vWscore, tbl_pr[j]);
-            vDel = vshift32(vDel, del_pr[j]);
+            vNscore = _mm256_srli_si256_rpl(vWscore, 4);
+            vNscore = _mm256_insert_epi32(vNscore, tbl_pr[j], 7);
+            vDel = _mm256_srli_si256_rpl(vDel, 4);
+            vDel = _mm256_insert_epi32(vDel, del_pr[j], 7);
             vDel = _mm256_max_epi32(
                     _mm256_sub_epi32(vNscore, vOpen),
                     _mm256_sub_epi32(vDel, vGap));
@@ -236,8 +199,9 @@ parasail_result_t* FNAME(
                 vDel = _mm256_blendv_epi8(vDel, vNegInf, cond);
                 vIns = _mm256_blendv_epi8(vIns, vNegInf, cond);
             }
+            
 #ifdef PARASAIL_TABLE
-            arr_store_si256(result->score_table, vWscore, i, s1Len, j, s2Len);
+            arr_store_si128(result->score_table, vWscore, i, s1Len, j, s2Len);
 #endif
             tbl_pr[j-7] = (int32_t)_mm256_extract_epi32(vWscore,0);
             del_pr[j-7] = (int32_t)_mm256_extract_epi32(vDel,0);
@@ -246,7 +210,7 @@ parasail_result_t* FNAME(
             {
                 __m256i vJeqLimit1 = _mm256_cmpeq_epi32(vJ, vJLimit1);
                 __m256i vJgtNegOne = _mm256_cmpgt_epi32(vJ, vNegOne);
-                __m256i vJltLimit = _mm256_cmplt_epi32(vJ, vJLimit);
+                __m256i vJltLimit = _mm256_cmplt_epi32_rpl(vJ, vJLimit);
                 __m256i cond_j = _mm256_and_si256(vIltLimit, vJeqLimit1);
                 __m256i cond_i = _mm256_and_si256(vIeqLimit1,
                         _mm256_and_si256(vJgtNegOne, vJltLimit));
@@ -267,8 +231,10 @@ parasail_result_t* FNAME(
         if (value > score) {
             score = value;
         }
-        vMaxScore = lshift32(vMaxScore);
+        vMaxScore = _mm256_slli_si256_rpl(vMaxScore, 4);
     }
+
+    
 
     result->score = score;
 
@@ -279,4 +245,5 @@ parasail_result_t* FNAME(
 
     return result;
 }
+
 
