@@ -20,7 +20,8 @@
 #include "parasail_internal_sse.h"
 #include "blosum/blosum_map.h"
 
-#define NEG_INF_32 (INT32_MIN/(int32_t)(2))
+#define NEG_INF (INT32_MIN/(int32_t)(2))
+
 
 #ifdef PARASAIL_TABLE
 static inline void arr_store_si128(
@@ -77,12 +78,14 @@ parasail_result_t* FNAME(
     int32_t* const restrict boundary  = parasail_memalign_int32_t(16, s2Len+1);
     __m128i vGapO = _mm_set1_epi32(open);
     __m128i vGapE = _mm_set1_epi32(gap);
+    __m128i vNegInf = _mm_set1_epi32(NEG_INF);
     __m128i vZero = _mm_setzero_si128();
     __m128i vOne = _mm_set1_epi32(1);
-    int32_t score;
-    int32_t matches;
-    int32_t similar;
-    int32_t length;
+    int32_t score = NEG_INF;
+    int32_t matches = NEG_INF;
+    int32_t similar = NEG_INF;
+    int32_t length = NEG_INF;
+    
 #ifdef PARASAIL_TABLE
     parasail_result_t *result = parasail_result_new_table3(segLen*segWidth, s2Len);
 #else
@@ -125,8 +128,10 @@ parasail_result_t* FNAME(
             __m128i_32_t h;
             __m128i_32_t e;
             for (segNum=0; segNum<segWidth; ++segNum) {
-                h.v[segNum] = -open-gap*(segNum*segLen+i);
-                e.v[segNum] = NEG_INF_32;
+                int64_t tmp = -open-gap*(segNum*segLen+i);
+                h.v[segNum] = tmp < INT32_MIN ? INT32_MIN : tmp;
+                tmp = tmp - open;
+                e.v[segNum] = tmp < INT32_MIN ? INT32_MIN : tmp;
             }
             _mm_store_si128(&pvHStore[index], h.m);
             _mm_store_si128(&pvEStore[index], e.m);
@@ -138,7 +143,8 @@ parasail_result_t* FNAME(
     {
         boundary[0] = 0;
         for (i=1; i<=s2Len; ++i) {
-            boundary[i] = -open-gap*(i-1);
+            int64_t tmp = -open-gap*(i-1);
+            boundary[i] = tmp < INT32_MIN ? INT32_MIN : tmp;
         }
     }
 
@@ -163,7 +169,7 @@ parasail_result_t* FNAME(
 
         /* Initialize F value to neg inf.  Any errors to vH values will
          * be corrected in the Lazy_F loop.  */
-        vF = _mm_set1_epi32(NEG_INF_32);
+        vF = vNegInf;
         vFM = vZero;
         vFS = vZero;
         vFL = vZero;
@@ -252,7 +258,7 @@ parasail_result_t* FNAME(
                         _mm_and_si128(case3, _mm_add_epi32(vEL, vOne))),
                     case1not);
             _mm_store_si128(pvHLStore + i, vHL);
-
+            
 #ifdef PARASAIL_TABLE
             arr_store_si128(result->matches_table, vHM, i, segLen, j, s2Len);
             arr_store_si128(result->similar_table, vHS, i, segLen, j, s2Len);
@@ -287,9 +293,10 @@ parasail_result_t* FNAME(
          * then deletion, so don't update E(i, i), learn from SWPS3 */
         for (k=0; k<segWidth; ++k) {
             __m128i vHp = _mm_slli_si128(pvHLoad[segLen - 1], 4);
-            vHp = _mm_insert_epi32(vHp, boundary[j], 0);
+            int64_t tmp = boundary[j+1]-open;
+            int32_t tmp2 = tmp < INT32_MIN ? INT32_MIN : tmp;
             vF = _mm_slli_si128(vF, 4);
-            vF = _mm_insert_epi32(vF, boundary[j+1]-open, 0);
+            vF = _mm_insert_epi32(vF, tmp2, 0);
             vFM = _mm_slli_si128(vFM, 4);
             vFS = _mm_slli_si128(vFS, 4);
             vFL = _mm_slli_si128(vFL, 4);
@@ -325,6 +332,7 @@ parasail_result_t* FNAME(
                 vH = _mm_load_si128(pvHStore + i);
                 vH = _mm_max_epi32(vH,vF);
                 _mm_store_si128(pvHStore + i, vH);
+                
 #ifdef PARASAIL_TABLE
                 arr_store_si128(result->matches_table, vHM, i, segLen, j, s2Len);
                 arr_store_si128(result->similar_table, vHS, i, segLen, j, s2Len);
@@ -364,6 +372,8 @@ end:
         length = (int32_t) _mm_extract_epi32 (vHL, 3);
     }
 
+    
+
     result->score = score;
     result->matches = matches;
     result->similar = similar;
@@ -389,4 +399,5 @@ end:
 
     return result;
 }
+
 
