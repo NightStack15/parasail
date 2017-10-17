@@ -31,6 +31,7 @@ typedef struct gap_score {
 } gap_score_t;
 
 gap_score_t gap_scores[] = {
+    {9,1},
     {10,1},
     {10,2},
     {14,2},
@@ -139,7 +140,7 @@ static void check_functions(
                 open = gap.open;
                 extend = gap.extend;
             }
-            if (verbose) printf("\t\topen=%d extend=%d\n", open, extend);
+            if (verbose) printf("\t\topen=%d extend=%d ref=%s\n", open, extend, functions[0].name);
             reference_function = functions[0].pointer;
             for (function_index=1;
                     NULL!=functions[function_index].pointer;
